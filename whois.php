@@ -9,6 +9,8 @@ Contact: webmaster@phpeasycode.com
 Çeviri ve Güncelleme: https://haktanbozer.com.tr
 *************************************************************************/
 
+require __DIR__ . '/parser.php';
+
 const RATE_LIMIT = 10;          // bir ziyaretçinin RATE_WINDOW içinde yapabileceği sorgu
 const RATE_WINDOW = 60;         // saniye
 const QUERY_TIMEOUT = 10;       // sunucu başına saniye
@@ -43,6 +45,10 @@ function ValidateDomain($domain) {
     return preg_match("/^(?:$label\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$/D", $domain) ? $domain : false;
 }
 
+function LookupError($message) {
+    return array('type' => 'error', 'message' => $message);
+}
+
 function LookupDomain($domain) {
     $servers = require __DIR__ . '/servers.php';
     $labels = explode('.', $domain);
@@ -63,7 +69,7 @@ function LookupDomain($domain) {
     }
     $rdapserver = $servers['rdap'][$tld] ?? null;
     if(!$whoisserver && !$rdapserver) {
-        return "Hata: $domain alan adı için " . ($known ? "sorgulanabilir bir whois sunucusu yok" : "tanımlı sunucu bulunamadı");
+        return LookupError($known ? "Bu uzantının herkese açık bir whois sunucusu yok; $domain sorgulanamadı." : ".$tld uzantısı tanınmıyor. Yazımı denetleyin.");
     }
 
     $result = $whoisserver ? QueryWhoisServer($whoisserver, $domain) : '';
@@ -85,9 +91,9 @@ function LookupDomain($domain) {
         $source = parse_url($rdapserver, PHP_URL_HOST);
     }
     else {
-        return "Hata: $domain alan adı için " . ($whoisserver ?: parse_url($rdapserver, PHP_URL_HOST)) . " sunucusundan yanıt alınamadı";
+        return LookupError(($whoisserver ?: parse_url($rdapserver, PHP_URL_HOST)) . " sunucusu yanıt vermedi. Biraz sonra yeniden deneyin.");
     }
-    return "$domain için gösterilen bilgiler $source sunucusundan alınmıştır\n\n" . $result;
+    return array('type' => 'domain', 'query' => $domain, 'source' => $source, 'raw' => $result);
 }
 
 function LookupIP($ip) {
@@ -105,11 +111,8 @@ function LookupIP($ip) {
             $results[$whoisserver] = $result;
         }
     }
-    $res = "RESULTS FOUND: " . count($results);
-    foreach($results as $whoisserver => $result) {
-        $res .= "\n\n-------------\nLookup results for " . $ip . " from " . $whoisserver . " server:\n\n" . $result;
-    }
-    return $res;
+    if(!$results) return LookupError("Bölgesel kayıt sunucularının hiçbiri $ip için bilgi vermedi. Biraz sonra yeniden deneyin.");
+    return array('type' => 'ip', 'query' => $ip, 'results' => $results);
 }
 
 // Yanıtın içinden gelen sunucu adına güvenilmez: yalnızca genel internetteki bir
@@ -146,6 +149,8 @@ function QueryWhoisServer($whoisserver, $query, $iplookup = false) {
         $out .= $line;
     }
     fclose($fp);
+    // Bazı sunucular hâlâ Latin kodlaması kullanır
+    if(!preg_match('//u', $out)) $out = iconv(substr($whoisserver, -3) === '.tr' ? 'ISO-8859-9' : 'ISO-8859-1', 'UTF-8//IGNORE', $out);
 
     // Adresin başka bir bölge kaydında olduğunu söyleyen IP yanıtları sonuç sayılmaz
     if($iplookup && stripos($out, "not allocated") !== false) return "";
@@ -236,19 +241,19 @@ function Lookup($input) {
     $domain = $ip ? false : ValidateDomain($query);
     if(!$ip && !$domain) {
         if(preg_match('/[^\x00-\x7F]/', $query) && !function_exists('idn_to_ascii')) {
-            return "Hata: Türkçe karakterli alan adları için sunucuda PHP intl eklentisi kurulu olmalıdır";
+            return LookupError("Türkçe karakterli alan adları için sunucuda PHP intl eklentisi kurulu olmalıdır.");
         }
-        return "Geçersiz Giriş";
+        return LookupError("Bu bir alan adı veya IP adresi değil. Örneğin ornek.com.tr ya da 8.8.8.8 yazın.");
     }
     $allowed = CheckRateLimit($_SERVER['REMOTE_ADDR'] ?? '');
     if($allowed === null) {
         http_response_code(503);
-        return "Hata: Sorgu sınırı denetlenemedi, geçici dizinin yazılabilir olduğundan emin olun";
+        return LookupError("Sorgu sınırı denetlenemedi. Sunucudaki geçici dizinin yazılabilir olduğundan emin olun.");
     }
     if(!$allowed) {
         http_response_code(429);
         header('Retry-After: ' . RATE_WINDOW);
-        return "Çok fazla sorgu yaptınız, lütfen bir dakika sonra tekrar deneyin";
+        return LookupError("Çok fazla sorgu yaptınız. Bir dakika sonra yeniden deneyin.");
     }
     return $ip ? LookupIP($ip) : LookupDomain($domain);
 }
@@ -257,22 +262,125 @@ function Escape($text) {
     return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+// xn-- ile başlayan adları okunur biçimde gösterir
+function DisplayDomain($domain) {
+    if(strpos($domain, 'xn--') === false || !function_exists('idn_to_utf8')) return $domain;
+    return idn_to_utf8($domain, IDNA_NONTRANSITIONAL_TO_UNICODE, INTL_IDNA_VARIANT_UTS46) ?: $domain;
+}
+
+function Row($label, $values) {
+    $values = array_filter((array)$values, 'strlen');
+    if(!$values) return;
+    echo '<div class="row"><dt>' . Escape($label) . '</dt><dd>';
+    foreach($values as $value) echo '<span>' . Escape($value) . '</span>';
+    echo "</dd></div>\n";
+}
+
 $domain = $_GET['domain'] ?? '';
 if(!is_string($domain)) $domain = '';
 $result = trim($domain) !== '' ? Lookup($domain) : null;
+$type = $result['type'] ?? '';
+$name = isset($result['query']) ? DisplayDomain($result['query']) : '';
 ?>
-<html>
+<!DOCTYPE html>
+<html lang="tr">
 <head>
 <meta charset="utf-8">
-<title> Alan Adı Sorgulama</title> 
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?=$name !== '' ? Escape($name) . ' – ' : '';?>Alan adı sorgulama</title>
+<link rel="stylesheet" href="<?=Escape(rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\'));?>/style.css?v=<?=filemtime(__DIR__ . '/style.css');?>">
 </head>
 
-<body>
-<form action="<?=Escape($_SERVER['PHP_SELF']);?>">
-<p><b><label for="domain">Alan Adı veya IP Adresi:</label></b> <input type="text" name="domain" id="domain" value="<?=Escape($domain);?>"> <input type="submit" value="Ara"></p>
+<body<?=$name === '' ? ' class="empty"' : '';?>>
+<header>
+<form action="<?=Escape($_SERVER['SCRIPT_NAME']);?>" id="search">
+<h1><label for="domain">Bu alan adı kimin?</label></h1>
+<div class="field">
+<input type="text" name="domain" id="domain" value="<?=Escape($domain);?>" placeholder="ornek.com.tr" required autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-describedby="hint<?=$type === 'error' ? ' error' : '';?>"<?=$result === null ? ' autofocus' : '';?><?=$type === 'error' ? ' aria-invalid="true"' : '';?>>
+<button type="submit">Sorgula</button>
+</div>
+<p id="hint">Alan adı, web adresi, IPv4 veya IPv6 yazabilirsiniz.</p>
+<?php if($type === 'error') { ?>
+<p id="error" role="alert"><?=Escape($result['message']);?></p>
+<?php } ?>
 </form>
-<?php
-if($result !== null) echo "<pre>\n" . Escape($result) . "\n</pre>\n";
+</header>
+<?php if($type === 'domain') {
+    $fields = ParseDomainResult($result['raw']);
+    $span = RegistrationSpan($fields, time());
+    $verdicts = array(
+        'registered' => 'Bu alan adı kayıtlı.',
+        'missing' => 'Kayıt bulunamadı. Alan adı boşta olabilir; kesin bilgiyi bir kayıt firmasından alın.',
+        'unknown' => 'Yanıt özetlenemedi. Sunucunun gönderdiği metin aşağıda.'
+    );
 ?>
+<main>
+<h2><?=Escape($name);?></h2>
+<p class="verdict"><?=$verdicts[$fields['state']];?></p>
+<?php if($span) { ?>
+<div class="span">
+<p class="left"><?=Escape($span['text']);?></p>
+<div class="bar"><i style="width:<?=$span['percent'];?>%"></i></div>
+<p class="ends"><span>Kayıt <b><?=Escape($span['start']);?></b></span><span>Bitiş <b><?=Escape($span['end']);?></b></span></p>
+</div>
+<?php } ?>
+<?php if($fields['state'] === 'registered') { ?>
+<dl>
+<?php
+    Row('Kayıt firması', $fields['registrar']);
+    Row('Sahibi', $fields['registrant']);
+    if(!$span) {
+        Row('Kayıt tarihi', DescribeDate($fields['created']));
+        Row('Bitiş tarihi', DescribeDate($fields['expires']));
+    }
+    Row('Son güncelleme', DescribeDate($fields['updated']));
+    Row('Durum', $fields['status']);
+    Row('Ad sunucuları', $fields['nameservers']);
+    if($name !== $result['query']) Row('ASCII biçimi', $result['query']);
+?>
+</dl>
+<?php } ?>
+<details<?=$fields['state'] === 'unknown' ? ' open' : '';?>>
+<summary>Ham yanıt <small><?=Escape($result['source']);?></small></summary>
+<pre tabindex="0"><?=Escape($result['raw']);?></pre>
+</details>
+</main>
+<?php } elseif($type === 'ip') { ?>
+<main>
+<h2><?=Escape($name);?></h2>
+<p class="verdict"><?=count($result['results']);?> kayıt sunucusu yanıt verdi. Adres başka bir bölgedeyse sunucu yalnızca o bölgenin genel kaydını gösterebilir.</p>
+<?php foreach($result['results'] as $server => $raw) { $fields = ParseIPResult($raw); ?>
+<section>
+<h3><?=Escape($server);?></h3>
+<dl>
+<?php
+    Row('Kuruluş', $fields['org']);
+    Row('Ağ adı', $fields['name']);
+    Row('Adres aralığı', $fields['range']);
+    Row('Ülke', $fields['country']);
+?>
+</dl>
+<details>
+<summary>Ham yanıt</summary>
+<pre tabindex="0"><?=Escape($raw);?></pre>
+</details>
+</section>
+<?php } ?>
+</main>
+<?php } ?>
+<script>
+// Sorgu onlarca saniye sürebilir: beklerken düğmeyi kilitle, geri dönülünce aç
+(function() {
+    var button = document.querySelector('#search button');
+    document.getElementById('search').addEventListener('submit', function() {
+        button.disabled = true;
+        button.textContent = 'Sorgulanıyor…';
+    });
+    window.addEventListener('pageshow', function() {
+        button.disabled = false;
+        button.textContent = 'Sorgula';
+    });
+})();
+</script>
 </body>
 </html>

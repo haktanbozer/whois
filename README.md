@@ -7,7 +7,7 @@ Bu proje https://gist.github.com/SaptakS/03ad5dd389935499557d adresinde bulunan 
 - Dışarıya 43 (whois) ve 443 (RDAP) numaralı portlardan erişim; RDAP için `openssl` eklentisi ve `allow_url_fopen`
 - Türkçe karakterli alan adları için `intl` eklentisi
 
-`whois.php` ve `servers.php` dosyalarını aynı dizine koyun.
+`whois.php`, `parser.php`, `servers.php`, `style.css` ve `fonts/` klasörünü aynı dizine koyun. Yazı tipi [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License ile dağıtılır (`fonts/OFL.txt`).
 
 ## İstek sınırı
 

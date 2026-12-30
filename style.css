@@ -1,0 +1,62 @@
+@font-face { font-family: Archivo; src: url(fonts/archivo-latin.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: Archivo; src: url(fonts/archivo-latin-ext.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+100-130, U+132-151, U+154-17F, U+1E9E, U+20BA; }
+
+:root { color-scheme: light dark; --yellow: #ffd200; --black: #14130f; --paper: #fff; --ink: #14130f; --soft: #5d5a50; --line: #a8a498; --block: #f3f1ea; }
+@media (prefers-color-scheme: dark) { :root { --paper: #191814; --ink: #f4f1e6; --soft: #b3ae9f; --line: #6b675b; --block: #24221c; } }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; }
+.empty { background: var(--yellow); }
+header, main { padding-inline: max(16px, 5vw); }
+form, main > * { max-width: 920px; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+
+header { background: var(--yellow); color: var(--black); padding-block: clamp(28px, 6vw, 64px) clamp(24px, 4vw, 44px); }
+h1 { font-size: clamp(38px, 8vw, 76px); font-weight: 850; font-stretch: 70%; line-height: 1; letter-spacing: -.01em; }
+.field { display: flex; margin-top: clamp(18px, 3vw, 28px); border: 3px solid var(--black); background: #fff; }
+.field:focus-within { outline: 3px solid var(--black); outline-offset: 3px; }
+input, button { font: inherit; border: 0; border-radius: 0; min-height: 58px; }
+input { flex: 1; padding: 0 16px; background: transparent; color: var(--black); font-size: 20px; outline: 0; }
+input::placeholder { color: #757165; }
+button { padding: 0 26px; background: var(--black); color: #fff; font-weight: 650; cursor: pointer; }
+button:hover { background: #3a372d; }
+button:disabled { cursor: progress; background: #3a372d; }
+#hint { margin-top: 10px; font-size: 15px; }
+#error { margin-top: 16px; padding: 12px 16px; background: var(--black); color: #fff; }
+
+main { padding-block: clamp(28px, 5vw, 56px) 72px; }
+h2 { font-size: clamp(32px, 7vw, 64px); font-weight: 800; font-stretch: 75%; line-height: 1.05; overflow-wrap: anywhere; }
+.verdict { margin-top: 10px; font-size: 19px; }
+
+.span { margin-top: 32px; }
+.left { font-size: 24px; font-weight: 750; font-stretch: 85%; }
+.bar { height: 22px; margin-top: 8px; border: 2px solid var(--ink); }
+.bar i { display: block; height: 100%; background: var(--yellow); border-right: 2px solid var(--ink); }
+.ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; margin-top: 8px; color: var(--soft); font-size: 15px; }
+.ends b { color: var(--ink); font-weight: 600; }
+
+/* Telefon rehberi satırı: ad, noktalar, karşılığı */
+dl { margin-top: 32px; }
+.row { display: flex; padding-block: 7px; }
+dt { flex: none; color: var(--soft); }
+.row dd { flex: 1; display: flex; flex-direction: column; font-weight: 600; }
+.row span { display: flex; justify-content: flex-end; text-align: right; overflow-wrap: anywhere; }
+.row span:first-child::before { content: ""; flex: 1 1 24px; align-self: flex-start; height: 1.12em; margin-inline: 10px; border-bottom: 2px dotted var(--line); }
+
+section { margin-top: 40px; border-top: 3px solid var(--ink); padding-top: 14px; }
+section dl { margin-top: 8px; }
+h3 { font-size: 22px; font-weight: 750; font-stretch: 80%; overflow-wrap: anywhere; }
+
+details { margin-top: 28px; }
+section details { margin-top: 8px; }
+summary { padding-block: 10px; font-weight: 600; cursor: pointer; }
+summary small { margin-left: 6px; color: var(--soft); font-size: 15px; font-weight: 400; overflow-wrap: anywhere; }
+summary:focus-visible, pre:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+button:focus-visible { outline-color: #fff; outline-offset: -7px; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; max-height: 480px; overflow: auto; background: var(--block); font: 14px/1.55 ui-monospace, Menlo, Consolas, monospace; }
+
+@media (max-width: 520px) {
+    .field { flex-direction: column; }
+    input { flex: none; }
+    .row { flex-wrap: wrap; }
+}
