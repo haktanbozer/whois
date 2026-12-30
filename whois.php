@@ -5,11 +5,12 @@ php easy :: whois lookup script
 Author: php easy code, www.phpeasycode.com
 Web Site: http://www.phpeasycode.com
 Contact: webmaster@phpeasycode.com
-*************************************************************************/
-Çeviri ve Güncelleme: https://haktanbozer.com.tr
 ==========================================================================
+Çeviri ve Güncelleme: https://haktanbozer.com.tr
+*************************************************************************/
 
-$domain = $_GET['domain'];
+$domain = $_GET['domain'] ?? '';
+if(!is_string($domain)) $domain = '';
 
 // For the full list of TLDs/Whois servers see http://www.iana.org/domains/root/db/ and http://www.whois365.com/en/listtld/
 $whoisservers = array(
@@ -290,7 +291,7 @@ function LookupDomain($domain){
 global $whoisservers;
 $domain_parts = explode(".", $domain);
 $tld = strtolower(array_pop($domain_parts));
-$whoisserver = $whoisservers[$tld];
+$whoisserver = $whoisservers[$tld] ?? null;
 if(!$whoisserver) {
 return "Hata: $domain alan adı için yaptığınız aramayı gerçekleştirmek için tanımlı sunucu bulunamadı";
 }
@@ -299,16 +300,17 @@ if(!$result) {
 return "Hata: $domain alan adı için $whoisserver sunucusundan yanıt alınamadı";
 }
 else {
-while(strpos($result, "Whois Server:") !== FALSE){
-preg_match("/Whois Server: (.*)/", $result, $matches);
-$secondary = $matches[1];
-if($secondary) {
-$result = QueryWhoisServer($secondary, $domain);
+// Sonsuz döngüyü önlemek için en fazla 3 yönlendirme izlenir
+for($i = 0; $i < 3 && preg_match("/Whois Server: (.*)/", $result, $matches); $i++) {
+$secondary = trim($matches[1]);
+if($secondary === '' || $secondary === $whoisserver) break;
+$secondaryresult = QueryWhoisServer($secondary, $domain);
+if(!$secondaryresult) break;
+$result = $secondaryresult;
 $whoisserver = $secondary;
 }
 }
-}
-return "$domain i&#231in g&#246sterilen bilgiler $whoisserver sunucusundan al&#305nm&#305&#351;t&#305r\n\n" . $result;
+return "$domain için gösterilen bilgiler $whoisserver sunucusundan alınmıştır\n\n" . $result;
 }
 
 function LookupIP($ip) {
@@ -356,12 +358,14 @@ return $domain;
 function QueryWhoisServer($whoisserver, $domain) {
 $port = 43;
 $timeout = 10;
-$fp = @fsockopen($whoisserver, $port, $errno, $errstr, $timeout) or die("Socket Error " . $errno . " - " . $errstr);
+$fp = @fsockopen($whoisserver, $port, $errno, $errstr, $timeout);
+if(!$fp) return "";
+stream_set_timeout($fp, $timeout);
 //if($whoisserver == "whois.verisign-grs.com") $domain = "=".$domain; // whois.verisign-grs.com requires the equals sign ("=") or it returns any result containing the searched string.
 fputs($fp, $domain . "\r\n");
 $out = "";
-while(!feof($fp)){
-$out .= fgets($fp);
+while(($line = fgets($fp)) !== false){
+$out .= $line;
 }
 fclose($fp);
 
@@ -370,7 +374,7 @@ if((strpos(strtolower($out), "error") === FALSE) && (strpos(strtolower($out), "n
 $rows = explode("\n", $out);
 foreach($rows as $row) {
 $row = trim($row);
-if(($row != '') && ($row{0} != '#') && ($row{0} != '%')) {
+if(($row != '') && ($row[0] != '#') && ($row[0] != '%')) {
 $res .= $row."\n";
 }
 }
@@ -385,8 +389,8 @@ return $res;
 </head>
 
 <body>
-<form action="<?=$_SERVER['PHP_SELF'];?>">
-<p><b><label for="domain">Alan Ad&#305 veya IP Adresi:</label></b> <input type="text" name="domain" id="domain" value="<?=$domain;?>"> <input type="submit" value="Ara"></p>
+<form action="<?=htmlspecialchars($_SERVER['PHP_SELF'], ENT_QUOTES, 'UTF-8');?>">
+<p><b><label for="domain">Alan Ad&#305 veya IP Adresi:</label></b> <input type="text" name="domain" id="domain" value="<?=htmlspecialchars($domain, ENT_QUOTES, 'UTF-8');?>"> <input type="submit" value="Ara"></p>
 </form>
 <?php
 if($domain) {
@@ -394,14 +398,13 @@ $domain = trim($domain);
 if(substr(strtolower($domain), 0, 7) == "http://") $domain = substr($domain, 7);
 if(substr(strtolower($domain), 0, 4) == "www.") $domain = substr($domain, 4);
 if(ValidateIP($domain)) {
-echo "hello before check";
 $result = LookupIP($domain);
 }
 elseif(ValidateDomain($domain)) {
 $result = LookupDomain($domain);
 }
 else die("Ge&#231ersiz Giri&#351");
-echo "<pre>\n" . $result . "\n</pre>\n";
+echo "<pre>\n" . htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n</pre>\n";
 }
 ?>
 </body>
